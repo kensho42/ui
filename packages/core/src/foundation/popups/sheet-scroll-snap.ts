@@ -48,6 +48,10 @@ const restTimeout = 120
 // show a stretch before snapping back.
 const overscrollRoom = 24
 
+// How far short of closed iOS's momentum can leave a swiped sheet, already
+// below the screen but still seen by the visibility check.
+const closedSlack = 2
+
 function createScrollSnapDriver(options: SheetDriverOptions) {
   const { sheet, host } = options
   const doc = sheet.ownerDocument
@@ -237,6 +241,14 @@ function createScrollSnapDriver(options: SheetDriverOptions) {
       return
     }
     const config = options.config()
+    if (
+      config.dismissible &&
+      targetId !== null &&
+      host.scrollTop <= closedSlack
+    ) {
+      dismiss()
+      return
+    }
     const result = next(state, { type: "rest", extent: scrollExtent() }, config)
     state = result.state
     for (const effect of result.effects) {
@@ -261,6 +273,10 @@ function createScrollSnapDriver(options: SheetDriverOptions) {
     ) {
       return
     }
+    dismiss()
+  }
+
+  function dismiss() {
     closing = "swipe"
     targetId = null
     options.onDismiss()

@@ -353,6 +353,61 @@ test.describe("select", () => {
   })
 })
 
+// A phone that reports itself as an iPhone, for the iOS-only paths.
+async function iPhone(browser: Browser, baseURL: string | undefined) {
+  const phoneContext = await phone(browser, baseURL)
+  await phoneContext.page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "platform", {
+      get: () => "iPhone",
+    })
+  )
+  return phoneContext
+}
+
+test.describe("select sheet swiped on an iPhone", () => {
+  test.beforeEach(({ framework }) => {
+    test.skip(
+      !hasFixture("select", framework),
+      `No select fixture for ${framework}.`
+    )
+    test.skip(
+      test.info().project.use.browserName === "firefox",
+      "Firefox has no mobile emulation."
+    )
+  })
+
+  test("a swipe that comes to rest just short of closed closes it", async ({
+    browser,
+    baseURL,
+    framework,
+  }) => {
+    const { context, page } = await iPhone(browser, baseURL)
+    await page.goto(
+      `/?fixture=select&framework=${framework}&presentation=sheet`
+    )
+    await page.locator("body[data-mounted]").waitFor({ state: "attached" })
+    await page.getByRole("combobox", { name: "Fruit" }).tap()
+    const sheet = page.locator('[data-slot="select-content"]')
+    await waitForStill(sheet)
+    // iOS's momentum can stop a swipe 1-2px short of the closed snap point.
+    // With snapping off, the scroll rests where it's put.
+    await sheet.evaluate(async (el) => {
+      const host = el.parentElement!
+      host.style.scrollSnapType = "none"
+      const ended = new Promise((resolve) =>
+        host.addEventListener("scrollend", resolve, { once: true })
+      )
+      host.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }))
+      host.scrollTop = 2
+      await ended
+      host.dispatchEvent(new TouchEvent("touchend", { bubbles: true }))
+    })
+    await expect(sheet).toBeHidden()
+    expect(await lastOpenChange(page, "select")).toBe("false:swipe")
+    await context.close()
+  })
+})
+
 // Open from the start, `"auto"` renders the default on the server and in the
 // first render, so hydration matches, and decides once the client has bound it.
 test.describe("open from the start with presentation auto", () => {
